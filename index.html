@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Estado del Servidor Minecraft</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --color-bg: #0f1419;
+            --color-surface: #1a1f2e;
+            --color-text: #e4e6eb;
+            --color-text-secondary: #b0b3b8;
+            --color-border: #2d3548;
+            
+            --color-verde: #10b981;
+            --color-azul: #3b82f6;
+            --color-ambar: #f59e0b;
+            --color-rojo: #ef4444;
+            --color-gris: #6b7280;
+            
+            --shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+            background: var(--color-bg);
+            color: var(--color-text);
+            line-height: 1.6;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            font-size: 1.75rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .ultima-comprobacion {
+            color: var(--color-text-secondary);
+            font-size: 0.9rem;
+        }
+
+        /* Estado principal */
+        .estado-principal {
+            background: var(--color-surface);
+            border-radius: 12px;
+            padding: 30px;
+            text-align: center;
+            margin-bottom: 24px;
+            box-shadow: var(--shadow);
+            border-left: 4px solid var(--color-gris);
+        }
+
+        .estado-principal.verde { border-left-color: var(--color-verde); }
+        .estado-principal.azul { border-left-color: var(--color-azul); }
+        .estado-principal.ambar { border-left-color: var(--color-ambar); }
+        .estado-principal.rojo { border-left-color: var(--color-rojo); }
+        .estado-principal.gris { border-left-color: var(--color-gris); }
+
+        .estado-icono {
+            font-size: 3rem;
+            margin-bottom: 12px;
+        }
+
+        .estado-titulo {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .estado-descripcion {
+            color: var(--color-text-secondary);
+            font-size: 1rem;
+        }
+
+        /* Mensaje personalizado */
+        .mensaje-personalizado {
+            background: var(--color-surface);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 24px;
+            box-shadow: var(--shadow);
+        }
+
+        .mensaje-titulo {
+            font-size: 0.85rem;
+            color: var(--color-text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        .mensaje-texto {
+            font-size: 1.1rem;
+            line-height: 1.5;
+        }
+
+        .mensaje-actualizado {
+            font-size: 0.85rem;
+            color: var(--color-text-secondary);
+            margin-top: 8px;
+        }
+
+        /* Tarjetas de información */
+        .tarjetas {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .tarjeta {
+            background: var(--color-surface);
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: var(--shadow);
+        }
+
+        .tarjeta-titulo {
+            font-size: 0.85rem;
+            color: var(--color-text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .tarjeta-valor {
+            font-size: 1.75rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .tarjeta-detalle {
+            font-size: 0.9rem;
+            color: var(--color-text-secondary);
+        }
+
+        /* Barra de progreso */
+        .barra-progreso {
+            width: 100%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+
+        .barra-relleno {
+            height: 100%;
+            background: var(--color-azul);
+            transition: width 0.3s ease, background-color 0.3s ease;
+            border-radius: 4px;
+        }
+
+        .barra-relleno.verde { background: var(--color-verde); }
+        .barra-relleno.ambar { background: var(--color-ambar); }
+        .barra-relleno.rojo { background: var(--color-rojo); }
+
+        /* Lista de jugadores */
+        .lista-jugadores {
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid var(--color-border);
+        }
+
+        .jugador-tag {
+            display: inline-block;
+            background: rgba(59, 130, 246, 0.2);
+            color: var(--color-azul);
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.85rem;
+            margin-right: 6px;
+            margin-bottom: 6px;
+        }
+
+        /* Responsive */
+        @media (max-width: 600px) {
+            body {
+                padding: 12px;
+            }
+
+            h1 {
+                font-size: 1.5rem;
+            }
+
+            .estado-principal {
+                padding: 24px 20px;
+            }
+
+            .estado-icono {
+                font-size: 2.5rem;
+            }
+
+            .estado-titulo {
+                font-size: 1.25rem;
+            }
+
+            .tarjetas {
+                grid-template-columns: 1fr;
+            }
+
+            .tarjeta-valor {
+                font-size: 1.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎮 Estado del Servidor Minecraft</h1>
+            <div class="ultima-comprobacion" id="ultimaComprobacion"></div>
+        </header>
+
+        <!-- Estado principal (empieza en gris: "No se puede acceder", es el
+             estado por defecto antes de la primera respuesta de la API) -->
+        <div class="estado-principal gris" id="estadoPrincipal">
+            <div class="estado-icono">⚫</div>
+            <div class="estado-titulo">No se puede acceder al servidor</div>
+            <div class="estado-descripcion">El PC está apagado o sin conexión.</div>
+        </div>
+
+        <!-- Mensaje personalizado (se muestra solo si hay mensaje) -->
+        <div class="mensaje-personalizado" id="mensajePersonalizado" style="display: none;">
+            <div class="mensaje-titulo">Mensaje</div>
+            <div class="mensaje-texto" id="mensajeTexto"></div>
+            <div class="mensaje-actualizado" id="mensajeActualizado"></div>
+        </div>
+
+        <!-- Tarjetas de información -->
+        <div class="tarjetas" id="tarjetasInfo">
+            <!-- Jugadores conectados -->
+            <div class="tarjeta">
+                <div class="tarjeta-titulo">👥 Jugadores</div>
+                <div class="tarjeta-valor" id="jugadoresValor">—</div>
+                <div class="tarjeta-detalle" id="jugadoresDetalle"></div>
+                <div class="lista-jugadores" id="listaJugadores" style="display: none;"></div>
+            </div>
+
+            <!-- RAM del servidor -->
+            <div class="tarjeta">
+                <div class="tarjeta-titulo">💾 RAM Servidor</div>
+                <div class="tarjeta-valor" id="ramServidorValor">—</div>
+                <div class="tarjeta-detalle" id="ramServidorDetalle"></div>
+            </div>
+
+            <!-- CPU del servidor -->
+            <div class="tarjeta">
+                <div class="tarjeta-titulo">⚙️ CPU Servidor</div>
+                <div class="tarjeta-valor" id="cpuServidorValor">—</div>
+                <div class="barra-progreso">
+                    <div class="barra-relleno" id="cpuServidorBarra" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- RAM total del PC -->
+            <div class="tarjeta">
+                <div class="tarjeta-titulo">🖥️ RAM Total PC</div>
+                <div class="tarjeta-valor" id="ramPcValor">—</div>
+                <div class="barra-progreso">
+                    <div class="barra-relleno" id="ramPcBarra" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- CPU total del PC -->
+            <div class="tarjeta">
+                <div class="tarjeta-titulo">🖥️ CPU Total PC</div>
+                <div class="tarjeta-valor" id="cpuPcValor">—</div>
+                <div class="barra-progreso">
+                    <div class="barra-relleno" id="cpuPcBarra" style="width: 0%;"></div>
+                </div>
+            </div>
+
+            <!-- Versión del servidor -->
+            <div class="tarjeta">
+                <div class="tarjeta-titulo">📦 Versión</div>
+                <div class="tarjeta-valor" id="versionValor">—</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // CONFIGURACIÓN: Cambia esta URL por la de tu API
+        // ============================================================
+        const API_URL = "https://minecraft-amigos.taildb02c4.ts.net/api/status";
+        
+        // Intervalo de actualización (en milisegundos)
+        const INTERVALO_ACTUALIZACION = 15000; // 15 segundos
+        
+        // Timeout para la petición a la API (en milisegundos)
+        const TIMEOUT_API = 4000; // 4 segundos
+
+        // ============================================================
+        // ESTADO GLOBAL
+        // ============================================================
+        let ultimoIntento = null;           // momento del último intento de consulta (éxito o error)
+        let intervaloId = null;
+
+        // ============================================================
+        // UTILIDADES
+        // ============================================================
+        
+        /**
+         * Formatea un timestamp ISO como "hace X segundos/minutos"
+         */
+        function formatearTiempoRelativo(isoString) {
+            const ahora = new Date();
+            const fecha = new Date(isoString);
+            const diffMs = ahora - fecha;
+            
+            if (diffMs < 0) return "en el futuro"; // Reloj desincronizado
+            
+            const diffSegundos = Math.floor(diffMs / 1000);
+            const diffMinutos = Math.floor(diffSegundos / 60);
+            const diffHoras = Math.floor(diffMinutos / 60);
+            
+            if (diffSegundos < 60) {
+                return `hace ${diffSegundos} s`;
+            } else if (diffMinutos < 60) {
+                return `hace ${diffMinutos} min`;
+            } else if (diffHoras < 24) {
+                return `hace ${diffHoras} h`;
+            } else {
+                const diffDias = Math.floor(diffHoras / 24);
+                return `hace ${diffDias} día${diffDias > 1 ? 's' : ''}`;
+            }
+        }
+
+        /**
+         * Formatea MB como GB si es mayor a 1024, con una décima
+         */
+        function formatearMemoria(mb) {
+            if (mb === null || mb === undefined) return "—";
+            
+            if (mb >= 1024) {
+                const gb = mb / 1024;
+                return `${gb.toFixed(1)} GB`;
+            } else {
+                return `${Math.round(mb)} MB`;
+            }
+        }
+
+        /**
+         * Actualiza el texto de "Última comprobación: hace X s".
+         * Cuenta desde el último INTENTO (éxito o error), no desde el último
+         * éxito, para que sea honesto cuando la API deja de responder.
+         */
+        function actualizarUltimaComprobacion() {
+            const elemento = document.getElementById('ultimaComprobacion');
+
+            if (ultimoIntento) {
+                const tiempoRelativo = formatearTiempoRelativo(ultimoIntento);
+                elemento.textContent = `Última comprobación: ${tiempoRelativo}`;
+            } else {
+                elemento.textContent = "Última comprobación: todavía no";
+            }
+        }
+
+        // ============================================================
+        // RENDERIZADO DE ESTADO PRINCIPAL
+        // ============================================================
+
+        /**
+         * Muestra el estado principal según modo y en_linea de Minecraft
+         */
+        function renderizarEstadoPrincipal(modo, minecraftEnLinea) {
+            const container = document.getElementById('estadoPrincipal');
+            
+            let claseColor = 'gris';
+            let icono = '❓';
+            let titulo = '';
+            let descripcion = '';
+
+            // Lógica de estados según especificación
+            if (modo === 'abierto') {
+                if (minecraftEnLinea) {
+                    claseColor = 'verde';
+                    icono = '✅';
+                    titulo = 'Servidor abierto';
+                    descripcion = '¡Podéis entrar al servidor!';
+                } else {
+                    claseColor = 'ambar';
+                    icono = '⚠️';
+                    titulo = 'Abierto, pero el servidor no responde ahora mismo';
+                    descripcion = 'El modo es "abierto" pero Minecraft no está accesible.';
+                }
+            } else if (modo === 'disponible') {
+                claseColor = 'azul';
+                icono = '🔵';
+                titulo = 'Disponible: pídeme que lo abra';
+                descripcion = 'No está abierto ahora, pero puedo abrirlo si me lo pedís.';
+            } else if (modo === 'bajo_peticion') {
+                claseColor = 'ambar';
+                icono = '⚠️';
+                titulo = 'Solo bajo petición (estoy usando la RAM)';
+                descripcion = 'Pedid con antelación para que pueda abrirlo.';
+            } else if (modo === 'tarea_pesada') {
+                claseColor = 'rojo';
+                icono = '🔴';
+                titulo = 'No disponible: tarea pesada en curso';
+                descripcion = 'Estoy haciendo una tarea grande, el servidor no está disponible.';
+            } else if (modo === 'apagando') {
+                claseColor = 'rojo';
+                icono = '🔴';
+                titulo = 'No disponible: voy a apagar el ordenador';
+                descripcion = 'El PC se va a apagar pronto.';
+            } else if (modo === 'mantenimiento') {
+                claseColor = 'rojo';
+                icono = '🔧';
+                titulo = 'No disponible: mantenimiento en curso';
+                descripcion = 'El servidor está en reparación o actualización.';
+            } else {
+                // Estado desconocido (no debería pasar si la API es correcta)
+                claseColor = 'gris';
+                icono = '❓';
+                titulo = 'Estado desconocido';
+                descripcion = `Modo: ${modo}`;
+            }
+
+            // Aplicar clases y contenido con textContent para evitar inyección
+            container.className = `estado-principal ${claseColor}`;
+            
+            const iconoEl = document.createElement('div');
+            iconoEl.className = 'estado-icono';
+            iconoEl.textContent = icono;
+            
+            const tituloEl = document.createElement('div');
+            tituloEl.className = 'estado-titulo';
+            tituloEl.textContent = titulo;
+            
+            const descripcionEl = document.createElement('div');
+            descripcionEl.className = 'estado-descripcion';
+            descripcionEl.textContent = descripcion;
+            
+            container.innerHTML = ''; // Limpiar contenido anterior (spinner)
+            container.appendChild(iconoEl);
+            container.appendChild(tituloEl);
+            container.appendChild(descripcionEl);
+        }
+
+        /**
+         * Muestra el estado "No se puede acceder al servidor"
+         */
+        function renderizarEstadoAccesoDenegado() {
+            const container = document.getElementById('estadoPrincipal');
+            
+            container.className = 'estado-principal gris';
+            
+            const iconoEl = document.createElement('div');
+            iconoEl.className = 'estado-icono';
+            iconoEl.textContent = '⚫';
+            
+            const tituloEl = document.createElement('div');
+            tituloEl.className = 'estado-titulo';
+            tituloEl.textContent = 'No se puede acceder al servidor';
+            
+            const descripcionEl = document.createElement('div');
+            descripcionEl.className = 'estado-descripcion';
+            descripcionEl.textContent = 'El PC está apagado o sin conexión.';
+            
+            container.innerHTML = '';
+            container.appendChild(iconoEl);
+            container.appendChild(tituloEl);
+            container.appendChild(descripcionEl);
+        }
+
+        // ============================================================
+        // RENDERIZADO DE MENSAJE PERSONALIZADO
+        // ============================================================
+
+        /**
+         * Muestra u oculta el mensaje personalizado según si existe
+         */
+        function renderizarMensajePersonalizado(mensaje, actualizado) {
+            const container = document.getElementById('mensajePersonalizado');
+            
+            if (mensaje && mensaje.trim().length > 0) {
+                container.style.display = 'block';
+                
+                document.getElementById('mensajeTexto').textContent = mensaje;
+                
+                if (actualizado) {
+                    const tiempoRelativo = formatearTiempoRelativo(actualizado);
+                    document.getElementById('mensajeActualizado').textContent = 
+                        `Actualizado ${tiempoRelativo}`;
+                } else {
+                    document.getElementById('mensajeActualizado').textContent = '';
+                }
+            } else {
+                container.style.display = 'none';
+            }
+        }
+
+        // ============================================================
+        // RENDERIZADO DE TARJETAS DE INFORMACIÓN
+        // ============================================================
+
+        /**
+         * Actualiza el color de la barra de progreso según el porcentaje
+         */
+        function obtenerColorBarra(porcentaje) {
+            if (porcentaje < 50) return 'verde';
+            if (porcentaje < 80) return 'ambar';
+            return 'rojo';
+        }
+
+        /**
+         * Renderiza todas las tarjetas de información
+         */
+        function renderizarTarjetas(datos) {
+            const minecraft = datos.minecraft || {};
+            const recursos = datos.recursos || {};
+
+            // === JUGADORES ===
+            if (minecraft.en_linea && minecraft.jugadores !== null) {
+                document.getElementById('jugadoresValor').textContent = 
+                    `${minecraft.jugadores} / ${minecraft.max_jugadores}`;
+                
+                // Lista de nombres si los hay
+                const listaContainer = document.getElementById('listaJugadores');
+                if (minecraft.nombres && minecraft.nombres.length > 0) {
+                    listaContainer.style.display = 'block';
+                    listaContainer.innerHTML = ''; // Limpiar
+                    
+                    minecraft.nombres.forEach(nombre => {
+                        const tag = document.createElement('span');
+                        tag.className = 'jugador-tag';
+                        tag.textContent = nombre;
+                        listaContainer.appendChild(tag);
+                    });
+                } else {
+                    listaContainer.style.display = 'none';
+                }
+                
+                document.getElementById('jugadoresDetalle').textContent = 
+                    minecraft.en_linea ? 'Conectados ahora' : '';
+            } else {
+                document.getElementById('jugadoresValor').textContent = '—';
+                document.getElementById('jugadoresDetalle').textContent = 'Servidor no disponible';
+                document.getElementById('listaJugadores').style.display = 'none';
+            }
+
+            // === RAM SERVIDOR ===
+            if (recursos.ram_servidor_mb !== null && recursos.ram_servidor_mb !== undefined) {
+                document.getElementById('ramServidorValor').textContent = 
+                    formatearMemoria(recursos.ram_servidor_mb);
+                document.getElementById('ramServidorDetalle').textContent = 'Proceso Java del servidor';
+            } else {
+                document.getElementById('ramServidorValor').textContent = '—';
+                document.getElementById('ramServidorDetalle').textContent = 'Proceso no encontrado';
+            }
+
+            // === CPU SERVIDOR ===
+            if (recursos.cpu_servidor_pct !== null && recursos.cpu_servidor_pct !== undefined) {
+                const cpuPct = Math.round(recursos.cpu_servidor_pct);
+                document.getElementById('cpuServidorValor').textContent = `${cpuPct}%`;
+                
+                const barra = document.getElementById('cpuServidorBarra');
+                barra.style.width = `${Math.min(cpuPct, 100)}%`;
+                barra.className = `barra-relleno ${obtenerColorBarra(cpuPct)}`;
+            } else {
+                document.getElementById('cpuServidorValor').textContent = '—';
+                document.getElementById('cpuServidorBarra').style.width = '0%';
+            }
+
+            // === RAM TOTAL PC ===
+            if (recursos.ram_total_mb !== null && recursos.ram_usada_pc_pct !== undefined) {
+                const ramUsadaPct = Math.round(recursos.ram_usada_pc_pct);
+                const ramTotalGB = formatearMemoria(recursos.ram_total_mb);
+                
+                document.getElementById('ramPcValor').textContent = `${ramUsadaPct}% de ${ramTotalGB}`;
+                
+                const barra = document.getElementById('ramPcBarra');
+                barra.style.width = `${Math.min(ramUsadaPct, 100)}%`;
+                barra.className = `barra-relleno ${obtenerColorBarra(ramUsadaPct)}`;
+            } else {
+                document.getElementById('ramPcValor').textContent = '—';
+                document.getElementById('ramPcBarra').style.width = '0%';
+            }
+
+            // === CPU TOTAL PC ===
+            if (recursos.cpu_pc_pct !== null && recursos.cpu_pc_pct !== undefined) {
+                const cpuTotalPct = Math.round(recursos.cpu_pc_pct);
+                document.getElementById('cpuPcValor').textContent = `${cpuTotalPct}%`;
+                
+                const barra = document.getElementById('cpuPcBarra');
+                barra.style.width = `${Math.min(cpuTotalPct, 100)}%`;
+                barra.className = `barra-relleno ${obtenerColorBarra(cpuTotalPct)}`;
+            } else {
+                document.getElementById('cpuPcValor').textContent = '—';
+                document.getElementById('cpuPcBarra').style.width = '0%';
+            }
+
+            // === VERSIÓN DEL SERVIDOR ===
+            if (minecraft.version !== null && minecraft.version !== undefined) {
+                document.getElementById('versionValor').textContent = minecraft.version;
+            } else {
+                document.getElementById('versionValor').textContent = '—';
+            }
+        }
+
+        /**
+         * Restablece todas las tarjetas a "—" cuando no hay datos, sin dejar
+         * textos viejos ("Conectados ahora", "Proceso Java del servidor"...)
+         */
+        function restablecerTarjetas() {
+            const ids = [
+                'jugadoresValor', 'ramServidorValor', 'cpuServidorValor',
+                'ramPcValor', 'cpuPcValor', 'versionValor'
+            ];
+
+            ids.forEach(id => {
+                document.getElementById(id).textContent = '—';
+            });
+
+            // Quitar detalles y lista de jugadores obsoletos
+            document.getElementById('jugadoresDetalle').textContent = '';
+            document.getElementById('ramServidorDetalle').textContent = '';
+            const listaJugadores = document.getElementById('listaJugadores');
+            listaJugadores.style.display = 'none';
+            listaJugadores.innerHTML = '';
+
+            // Restablecer barras (ancho y color)
+            ['cpuServidorBarra', 'ramPcBarra', 'cpuPcBarra'].forEach(id => {
+                const barra = document.getElementById(id);
+                barra.style.width = '0%';
+                barra.className = 'barra-relleno';
+            });
+        }
+
+        // ============================================================
+        // CONSULTA A LA API
+        // ============================================================
+
+        /**
+         * Realiza una petición fetch con timeout
+         */
+        async function fetchConTimeout(url, timeoutMs) {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+            
+            try {
+                const response = await fetch(url, { signal: controller.signal });
+                clearTimeout(timeoutId);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                return await response.json();
+            } catch (error) {
+                clearTimeout(timeoutId);
+                throw error;
+            }
+        }
+
+        /**
+         * Consulta la API y actualiza toda la interfaz
+         */
+        async function consultarAPI() {
+            // Registrar el intento SIEMPRE, aunque falle o tarde en fallar
+            ultimoIntento = new Date().toISOString();
+
+            try {
+                const datos = await fetchConTimeout(API_URL, TIMEOUT_API);
+
+                // Validar que la respuesta tenga la estructura esperada
+                if (!datos || typeof datos !== 'object' || !datos.modo) {
+                    throw new Error('Respuesta inválida de la API');
+                }
+
+                // Éxito: renderizar todo
+                renderizarEstadoPrincipal(datos.modo, datos.minecraft?.en_linea);
+                renderizarMensajePersonalizado(datos.mensaje, datos.actualizado);
+                renderizarTarjetas(datos);
+
+            } catch (error) {
+                console.error('Error al consultar la API:', error);
+
+                // Error o timeout: mostrar estado "No se puede acceder"
+                renderizarEstadoAccesoDenegado();
+                restablecerTarjetas();
+                document.getElementById('mensajePersonalizado').style.display = 'none';
+            } finally {
+                actualizarUltimaComprobacion();
+            }
+        }
+
+        // ============================================================
+        // INICIALIZACIÓN
+        // ============================================================
+
+        /**
+         * Inicia la consulta periódica a la API
+         */
+        function iniciarActualizacionAutomatica() {
+            // Primera consulta inmediata
+            consultarAPI();
+            
+            // Consultas periódicas cada INTERVALO_ACTUALIZACION ms
+            intervaloId = setInterval(consultarAPI, INTERVALO_ACTUALIZACION);
+            
+            // Actualizar el "hace X segundos" cada segundo (para que sea más preciso)
+            setInterval(actualizarUltimaComprobacion, 1000);
+        }
+
+        // Iniciar cuando el DOM esté listo
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', iniciarActualizacionAutomatica);
+        } else {
+            iniciarActualizacionAutomatica();
+        }
+    </script>
+</body>
+</html>
