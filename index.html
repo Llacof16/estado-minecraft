@@ -176,6 +176,97 @@
         .barra-relleno.ambar { background: var(--color-ambar); }
         .barra-relleno.rojo { background: var(--color-rojo); }
 
+        /* Botón "Encender servidor" */
+        .boton-encender {
+            margin-top: 16px;
+            background: var(--color-verde);
+            color: #06281c;
+            border: none;
+            border-radius: 8px;
+            padding: 12px 24px;
+            font-size: 1.05rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: filter 0.15s ease, opacity 0.15s ease;
+        }
+
+        .boton-encender:hover:not(:disabled) {
+            filter: brightness(1.1);
+        }
+
+        /* Deshabilitado mientras se envía la petición (no poder pulsar dos veces) */
+        .boton-encender:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+
+        .clave-guardada-linea {
+            margin-top: 12px;
+            font-size: 0.85rem;
+            color: var(--color-text-secondary);
+        }
+
+        .enlace-cambiar-clave {
+            background: none;
+            border: none;
+            padding: 0;
+            margin-left: 6px;
+            color: var(--color-azul);
+            font-size: 0.85rem;
+            text-decoration: underline;
+            cursor: pointer;
+        }
+
+        .zona-clave {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            align-items: center;
+            margin-top: 14px;
+            flex-wrap: wrap;
+        }
+
+        .campo-clave {
+            background: var(--color-bg);
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            color: var(--color-text);
+            padding: 10px 12px;
+            font-size: 1rem;
+            min-width: 220px;
+        }
+
+        .boton-clave {
+            background: var(--color-azul);
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            padding: 10px 16px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .boton-clave:hover:not(:disabled) {
+            filter: brightness(1.1);
+        }
+
+        .boton-clave:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+
+        /* Línea de estado del encendido (enviando / encendiendo / error) */
+        .estado-encender {
+            margin-top: 12px;
+            font-size: 0.95rem;
+            min-height: 1.4em;
+        }
+
+        .estado-encender.info { color: var(--color-text-secondary); }
+        .estado-encender.exito { color: var(--color-verde); }
+        .estado-encender.error { color: var(--color-rojo); }
+
         /* Lista de jugadores */
         .lista-jugadores {
             margin-top: 12px;
@@ -302,9 +393,12 @@
 
     <script>
         // ============================================================
-        // CONFIGURACIÓN: Cambia esta URL por la de tu API
+        // CONFIGURACIÓN: Cambia esta URL por la base de tu API
+        // (se usa para /api/status y para /api/encender)
         // ============================================================
-        const API_URL = "https://minecraft-amigos.taildb02c4.ts.net/api/status";
+        const API_BASE = "https://minecraft-amigos.taildb02c4.ts.net";
+        const API_URL = API_BASE + "/api/status";
+        const ENCENDER_URL = API_BASE + "/api/encender";
         
         // Intervalo de actualización (en milisegundos)
         const INTERVALO_ACTUALIZACION = 15000; // 15 segundos
@@ -317,6 +411,16 @@
         // ============================================================
         let ultimoIntento = null;           // momento del último intento de consulta (éxito o error)
         let intervaloId = null;
+
+        // --- Control de encendido ---
+        const CLAVE_STORAGE_KEY = "mc_clave_encender";
+        let estadoUltimo = null;            // último JSON válido de /api/status
+        let enviandoEncendido = false;      // true mientras va la petición (no pulsar dos veces)
+        let ocultoHasta = 0;                // hasta cuándo ocultar el botón tras pedir un encendido con éxito
+        let avisoActivo = null;             // {texto, tipo} mostrado bajo el botón tras una acción de encendido
+        let avisoExpira = 0;                // momento en el que caduca ese aviso
+        let mensajePendiente = null;        // {texto, tipo} error/aviso que sobrevive al redibujar
+        let limpiarCampoClave = false;      // true => el próximo redibujado deja el campo de clave vacío (403 / cambiar clave)
 
         // ============================================================
         // UTILIDADES
@@ -383,29 +487,40 @@
         // ============================================================
 
         /**
-         * Muestra el estado principal según modo y en_linea de Minecraft
+         * Muestra el estado principal según modo y datos de Minecraft.
+         * Reglas nuevas:
+         *  - Servidor en línea con modo abierto/disponible/bajo_peticion → verde "Servidor abierto"
+         *  - Arrancando (proceso Java vivo, aún no responde) con esos modos → ámbar "El servidor está arrancando"
+         *  - Modo abierto y apagado → verde: está apagado pero se puede encender desde aquí
          */
-        function renderizarEstadoPrincipal(modo, minecraftEnLinea) {
+        function renderizarEstadoPrincipal(modo, minecraft) {
             const container = document.getElementById('estadoPrincipal');
-            
+            const enLinea = !!(minecraft && minecraft.en_linea);
+            const arrancando = !!(minecraft && minecraft.arrancando);
+
             let claseColor = 'gris';
             let icono = '❓';
             let titulo = '';
             let descripcion = '';
 
             // Lógica de estados según especificación
-            if (modo === 'abierto') {
-                if (minecraftEnLinea) {
-                    claseColor = 'verde';
-                    icono = '✅';
-                    titulo = 'Servidor abierto';
-                    descripcion = '¡Podéis entrar al servidor!';
-                } else {
-                    claseColor = 'ambar';
-                    icono = '⚠️';
-                    titulo = 'Abierto, pero el servidor no responde ahora mismo';
-                    descripcion = 'El modo es "abierto" pero Minecraft no está accesible.';
-                }
+            if (enLinea && ['abierto', 'disponible', 'bajo_peticion'].includes(modo)) {
+                // El servidor está encendido: el modo solo cambia el matiz del texto
+                claseColor = 'verde';
+                icono = '✅';
+                titulo = 'Servidor abierto';
+                descripcion = '¡Podéis entrar al servidor!';
+            } else if (arrancando && ['abierto', 'disponible', 'bajo_peticion'].includes(modo)) {
+                claseColor = 'ambar';
+                icono = '⏳';
+                titulo = 'El servidor está arrancando';
+                descripcion = 'Ya se ha pedido el encendido; estará listo en un momento.';
+            } else if (modo === 'abierto') {
+                // Abierto y apagado: verde, con botón para encenderlo (ver renderizarZonaEncender)
+                claseColor = 'verde';
+                icono = '🟢';
+                titulo = 'Servidor abierto';
+                descripcion = 'El servidor está apagado ahora mismo, pero podéis encenderlo desde aquí.';
             } else if (modo === 'disponible') {
                 claseColor = 'azul';
                 icono = '🔵';
@@ -454,10 +569,362 @@
             descripcionEl.className = 'estado-descripcion';
             descripcionEl.textContent = descripcion;
             
-            container.innerHTML = ''; // Limpiar contenido anterior (spinner)
+            // Respalda lo escrito en el formulario de clave ANTES de vaciar el
+            // contenedor: un refresco automático no debe borrar la clave a medias
+            // ni quitar el cursor a quien la está escribiendo.
+            const respaldoCampo = capturarEstadoCampoClave();
+
+            container.innerHTML = ''; // Limpiar contenido anterior (incluida la zona de encender)
             container.appendChild(iconoEl);
             container.appendChild(tituloEl);
             container.appendChild(descripcionEl);
+
+            // Zona del botón "Encender servidor" (solo a continuación, si procede)
+            renderizarZonaEncender(container, respaldoCampo);
+        }
+
+        // ============================================================
+        // BOTÓN DE ENCENDIDO REMOTO
+        // ============================================================
+
+        /**
+         * ¿Debe mostrarse el botón de encender? Solo en modo 'abierto', con el
+         * servidor apagado (ni en línea ni arrancando) y fuera del "tiempo de
+         * arranque" tras un encendido pedido hace poco.
+         */
+        function debeMostrarBotonEncender() {
+            if (!estadoUltimo) return false;
+            const minecraft = estadoUltimo.minecraft || {};
+            if (estadoUltimo.modo !== 'abierto') return false;
+            if (minecraft.en_linea || minecraft.arrancando) return false;
+            if (Date.now() < ocultoHasta) return false; // acabo de pedir el encendido: dar tiempo al arranque
+            return true;
+        }
+
+        /**
+         * Guarda lo escrito en el formulario de clave (valor, cursor y foco) para
+         * poder restaurarlo cuando la zona se redibuja: un refresco automático no
+         * debe borrar la clave a medias ni quitar el cursor a quien está escribiendo.
+         */
+        function capturarEstadoCampoClave() {
+            const campo = document.getElementById('campoClave');
+            if (!campo) return null;
+            return {
+                valor: campo.value,
+                inicio: campo.selectionStart,
+                fin: campo.selectionEnd,
+                foco: document.activeElement === campo
+            };
+        }
+
+        /**
+         * Devuelve al formulario de clave lo que se había capturado (si el nuevo
+         * redibujado vuelve a incluirlo). Solo actúa si hay un campo en el DOM.
+         */
+        function restaurarEstadoCampoClave(estado) {
+            const campo = document.getElementById('campoClave');
+            if (!campo || !estado) return;
+            // Primero el foco y luego valor+selección: así el cursor queda donde
+            // estaba (escribir .value lo reposiciona al final en algunos navegadores)
+            if (estado.foco) campo.focus();
+            campo.value = estado.valor;
+            try {
+                // En type="password" la selección está permitida (cursor incluido)
+                campo.setSelectionRange(estado.inicio, estado.fin);
+            } catch (e) { /* algún navegador excéntrico lo rechazaría: se ignora */ }
+        }
+
+        /**
+         * Redibuja la zona del botón "Encender servidor" dentro del estado
+         * principal. Se llama tras cada consulta y antes/después de cada acción
+         * de encendido, así el botón nunca se duplica ni queda obsoleto.
+         * `respaldo` lleva lo escrito en el campo de clave capturado ANTES de que
+         * quien redibuja vaciara el contenedor (p. ej. el refresco automático).
+         */
+        function renderizarZonaEncender(container, respaldo = null) {
+            // Conservar lo escrito: si el campo sigue en el DOM se captura de él;
+            // si ya fue destruido por quien redibuja, se usa el respaldo previo.
+            // Salvo que el campo deba quedar vacío (clave rechazada / cambiar clave).
+            let estadoCampo = null;
+            if (!limpiarCampoClave) {
+                estadoCampo = capturarEstadoCampoClave() || respaldo;
+            }
+            limpiarCampoClave = false;
+
+            // Quitar la zona anterior si existe (redibujar sin duplicar)
+            const zonaAnterior = document.getElementById('zonaEncender');
+            if (zonaAnterior) zonaAnterior.remove();
+
+            // Caducar avisos viejos (p. ej. si el servidor nunca llegó a arrancar)
+            if (avisoActivo && Date.now() > avisoExpira) avisoActivo = null;
+
+            const mostrarBoton = debeMostrarBotonEncender();
+            if (!mostrarBoton && !enviandoEncendido && !avisoActivo) return; // no procede: no se dibuja nada
+
+            const zona = document.createElement('div');
+            zona.id = 'zonaEncender';
+
+            // Solo puede haber UN botón visible a la vez: con clave guardada (o
+            // mientras se envía) el botón principal; sin clave, únicamente el
+            // formulario de clave (cuyo botón "Encender" hace la misma acción).
+            const hayClave = !!obtenerClaveGuardada();
+
+            if (enviandoEncendido || mostrarBoton) {
+                if (!hayClave) {
+                    // Sin clave guardada: solo el formulario de clave, también
+                    // mientras se envía (con su botón deshabilitado "Enviando…").
+                    // Así el campo nunca se destruye a mitad de una petición y lo
+                    // escrito sobrevive a los redibujados (refresco o reintentos).
+                    zona.appendChild(construirFormularioClave());
+                } else {
+                    // Botón principal de encendido (deshabilitado mientras se
+                    // envía: así no puede pulsarse dos veces)
+                    const boton = document.createElement('button');
+                    boton.id = 'botonEncender';
+                    boton.className = 'boton-encender';
+                    boton.type = 'button';
+                    boton.textContent = enviandoEncendido ? '⏳ Enviando…' : '🔌 Encender servidor';
+                    boton.disabled = enviandoEncendido;
+                    boton.addEventListener('click', pulsarBotonEncender);
+                    zona.appendChild(boton);
+
+                    if (!enviandoEncendido && hayClave) {
+                        const linea = document.createElement('div');
+                        linea.className = 'clave-guardada-linea';
+                        linea.textContent = '🔑 Clave guardada en este navegador.';
+
+                        const cambiar = document.createElement('button');
+                        cambiar.type = 'button';
+                        cambiar.className = 'enlace-cambiar-clave';
+                        cambiar.textContent = 'Cambiar clave';
+                        cambiar.addEventListener('click', cambiarClaveGuardada);
+                        linea.appendChild(cambiar);
+
+                        zona.appendChild(linea);
+                    }
+                }
+            }
+
+            // Línea de estado: qué está pasando (enviando / encendiendo / error)
+            const lineaEstado = document.createElement('div');
+            lineaEstado.id = 'estadoEncender';
+            if (enviandoEncendido) {
+                lineaEstado.className = 'estado-encender info';
+                lineaEstado.textContent = 'Enviando la petición de encendido…';
+            } else if (avisoActivo) {
+                lineaEstado.className = `estado-encender ${avisoActivo.tipo}`;
+                lineaEstado.textContent = avisoActivo.texto;
+            } else if (mensajePendiente) {
+                lineaEstado.className = `estado-encender ${mensajePendiente.tipo}`;
+                lineaEstado.textContent = mensajePendiente.texto;
+            } else {
+                lineaEstado.className = 'estado-encender info';
+            }
+            zona.appendChild(lineaEstado);
+
+            container.appendChild(zona);
+
+            // Si el formulario sigue procediendo, devolver lo escrito (texto,
+            // cursor y foco) al campo recién construido
+            restaurarEstadoCampoClave(estadoCampo);
+        }
+
+        /**
+         * Devuelve la clave personal guardada en este navegador (o null).
+         */
+        function obtenerClaveGuardada() {
+            try {
+                const v = localStorage.getItem(CLAVE_STORAGE_KEY);
+                return v || null;
+            } catch (e) {
+                // localStorage bloqueado (p. ej. cookies de terceros): no se guarda clave
+                return null;
+            }
+        }
+
+        /**
+         * Guarda la clave SOLO después de haber funcionado.
+         */
+        function guardarClave(clave) {
+            try {
+                localStorage.setItem(CLAVE_STORAGE_KEY, clave);
+            } catch (e) { /* sin persistencia: se pedirá cada vez */ }
+        }
+
+        /**
+         * Olvida la clave guardada (cuando el control la rechaza o al cambiarla).
+         */
+        function olvidarClaveGuardada() {
+            try {
+                localStorage.removeItem(CLAVE_STORAGE_KEY);
+            } catch (e) { /* nada que olvidar */ }
+        }
+
+        /**
+         * Construye el formulario para escribir la clave personal y enviarla.
+         */
+        function construirFormularioClave() {
+            const form = document.createElement('div');
+            form.className = 'zona-clave';
+
+            const etiqueta = document.createElement('label');
+            etiqueta.setAttribute('for', 'campoClave');
+            etiqueta.textContent = 'Clave personal:';
+
+            const campo = document.createElement('input');
+            campo.id = 'campoClave';
+            campo.className = 'campo-clave';
+            campo.type = 'password';
+            campo.autocomplete = 'off';
+            campo.placeholder = 'Tu clave personal';
+
+            const boton = document.createElement('button');
+            boton.id = 'botonEnviarClave';
+            boton.className = 'boton-clave';
+            boton.type = 'button';
+            boton.textContent = enviandoEncendido ? '⏳ Enviando…' : 'Encender';
+            boton.disabled = enviandoEncendido; // no poder pulsar dos veces
+
+            const enviar = () => {
+                if (enviandoEncendido) return;
+                const clave = campo.value.trim();
+                if (!clave) {
+                    // Sin clave no se envía nada: solo se avisa y se deja el cursor en el campo
+                    mensajePendiente = { texto: 'Escribe tu clave personal.', tipo: 'error' };
+                    mostrarEstadoEncender('Escribe tu clave personal.', 'error');
+                    campo.focus();
+                    return;
+                }
+                pedirEncendido(clave);
+            };
+
+            boton.addEventListener('click', enviar);
+            campo.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') enviar();
+            });
+
+            form.appendChild(etiqueta);
+            form.appendChild(campo);
+            form.appendChild(boton);
+            return form;
+        }
+
+        /**
+         * Escribe el mensaje de estado bajo el botón (info / exito / error).
+         */
+        function mostrarEstadoEncender(texto, tipo) {
+            const linea = document.getElementById('estadoEncender');
+            if (!linea) return;
+            linea.textContent = texto;
+            linea.className = `estado-encender ${tipo || 'info'}`;
+        }
+
+        /**
+         * Al pulsar "Encender servidor": si hay clave guardada se envía ya;
+         * si no, se enfoca el formulario para escribirla.
+         */
+        function pulsarBotonEncender() {
+            if (enviandoEncendido) return; // protección contra doble pulsación
+
+            mensajePendiente = null; // un nuevo intento borra errores viejos
+
+            const clave = obtenerClaveGuardada();
+            if (!clave) {
+                // Primera vez: pedir la clave personal con el formulario de la página
+                renderizarZonaEncender(document.getElementById('estadoPrincipal'));
+                const campo = document.getElementById('campoClave');
+                if (campo) campo.focus();
+                return;
+            }
+
+            pedirEncendido(clave);
+        }
+
+        /**
+         * Olvida la clave guardada para poder escribirla otra vez. El campo nuevo
+         * empieza vacío: lo que hubiera escrito se descarta a propósito.
+         */
+        function cambiarClaveGuardada() {
+            olvidarClaveGuardada();
+            mensajePendiente = null;
+            limpiarCampoClave = true;
+            renderizarZonaEncender(document.getElementById('estadoPrincipal'));
+            const campo = document.getElementById('campoClave');
+            if (campo) campo.focus();
+        }
+
+        /**
+         * Envía POST /api/encender con la clave personal y muestra qué está pasando.
+         */
+        async function pedirEncendido(clave) {
+            enviandoEncendido = true; // bloquea el botón: no poder pulsar dos veces
+            mensajePendiente = null;
+            renderizarZonaEncender(document.getElementById('estadoPrincipal'));
+
+            let respuesta;
+            try {
+                respuesta = await fetch(ENCENDER_URL, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${clave}` }
+                });
+            } catch (e) {
+                // Sin conexión con el agente (la petición no llegó a ejecutarse)
+                enviandoEncendido = false;
+                renderizarZonaEncender(document.getElementById('estadoPrincipal'));
+                mostrarEstadoEncender(
+                    'No se ha podido contactar con el agente. Inténtalo de nuevo.',
+                    'error'
+                );
+                return;
+            }
+
+            let datos = null;
+            try {
+                datos = await respuesta.json();
+            } catch (e) { /* cuerpo no JSON: se tratará como error genérico */ }
+
+            if (respuesta.status === 403) {
+                // Clave rechazada por el control: olvidarla y volver a pedirla.
+                // El campo se vacía a propósito (no se conserva lo escrito).
+                enviandoEncendido = false;
+                olvidarClaveGuardada();
+                limpiarCampoClave = true;
+                renderizarZonaEncender(document.getElementById('estadoPrincipal'));
+                const detalle = (datos && datos.detail) ? datos.detail : 'Clave personal no válida';
+                mostrarEstadoEncender(`El control ha rechazado la clave: ${detalle}. Vuelve a escribirla.`, 'error');
+                return;
+            }
+
+            if (!respuesta.ok || !datos || typeof datos.estado !== 'string') {
+                enviandoEncendido = false;
+                renderizarZonaEncender(document.getElementById('estadoPrincipal'));
+                const detalle = (datos && datos.detail) ? datos.detail : `Error inesperado (HTTP ${respuesta.status})`;
+                mostrarEstadoEncender(detalle, 'error');
+                return;
+            }
+
+            // Éxito: la clave ha funcionado, así que se recuerda en este navegador
+            guardarClave(clave);
+            enviandoEncendido = false;
+
+            if (datos.estado === 'ready') {
+                avisoActivo = { texto: 'El servidor ya estaba encendido.', tipo: 'exito' };
+                avisoExpira = Date.now() + 60000;
+            } else {
+                // "starting": ocultar el botón y dar tiempo al arranque antes de volver a ofrecerlo
+                ocultoHasta = Date.now() + 150000;
+                avisoActivo = {
+                    texto: (datos.mensaje ? datos.mensaje + ' — ' : '') +
+                        '¡El servidor está arrancando! En un momento podréis entrar.',
+                    tipo: 'exito'
+                };
+                avisoExpira = Date.now() + 180000;
+            }
+
+            renderizarZonaEncender(document.getElementById('estadoPrincipal'));
+
+            // Refrescar el estado en cuanto sea posible para reflejar el cambio real
+            setTimeout(consultarAPI, 1500);
         }
 
         /**
@@ -558,7 +1025,11 @@
                     minecraft.en_linea ? 'Conectados ahora' : '';
             } else {
                 document.getElementById('jugadoresValor').textContent = '—';
-                document.getElementById('jugadoresDetalle').textContent = 'Servidor no disponible';
+                if (minecraft.arrancando) {
+                    document.getElementById('jugadoresDetalle').textContent = 'El servidor está arrancando…';
+                } else {
+                    document.getElementById('jugadoresDetalle').textContent = 'Servidor no disponible';
+                }
                 document.getElementById('listaJugadores').style.display = 'none';
             }
 
@@ -691,8 +1162,13 @@
                     throw new Error('Respuesta inválida de la API');
                 }
 
-                // Éxito: renderizar todo
-                renderizarEstadoPrincipal(datos.modo, datos.minecraft?.en_linea);
+                // Éxito: guardar y renderizar todo
+                estadoUltimo = datos;
+
+                // Si el servidor ya está en línea, los avisos de encendido caducan
+                if (datos.minecraft && datos.minecraft.en_linea) avisoActivo = null;
+
+                renderizarEstadoPrincipal(datos.modo, datos.minecraft);
                 renderizarMensajePersonalizado(datos.mensaje, datos.actualizado);
                 renderizarTarjetas(datos);
 
